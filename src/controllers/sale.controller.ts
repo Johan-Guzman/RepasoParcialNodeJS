@@ -39,34 +39,6 @@ const sale = await saleService.createSale(id, _req.body);
 };
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 export const getAllSales = async (_req: Request, res: Response): Promise<void> => {
   try {
     const sales = await saleService.getAllSales();

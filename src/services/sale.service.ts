@@ -115,7 +115,32 @@ export const getSaleById = async (id: string) => {
 // 3. Retornar la venta actualizada.
 // ============================================================
 export const updateSaleStatus = async (_id: string, _data: UpdateSaleStatusInput): Promise<unknown> => {
-  // TODO: implementar según las instrucciones de arriba
+  
+  const findVenta = await getSaleById(_id);
+  if(!findVenta){
+    throw new Error('Venta no encontrada');
+  }
+  if(!Sale.findOne({status:"complete"})){
+    throw new Error('Venta no encontrada');
+  }else{
+    Sale.updateOne({status:"soldAt"})
+  }
+        
+   
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   throw new Error('updateSaleStatus no implementado aún');
 };
 
