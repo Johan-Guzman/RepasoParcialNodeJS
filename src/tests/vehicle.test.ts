@@ -8,12 +8,27 @@ const ADMIN_PASSWORD = 'admin123';
 
 let adminToken: string;
 let createdVehicleId: string;
+let createdUserId:string;
 
 const testPlate = `TST${Date.now().toString().slice(-5)}`;
 const testVin = `VIN${Date.now()}`.slice(0, 17);
 
 beforeAll(async () => {
   await connectDB();
+
+
+
+
+const res1 = await request(app).post('/api/auth/register').send({
+        name: 'Admin',
+        lastName: 'Pruebas',
+        email: ADMIN_EMAIL,
+        password: ADMIN_PASSWORD,
+        role: 'admin',
+       
+      });
+      createdUserId = res1.body.id;
+
   const res = await request(app).post('/api/auth/login').send({
     email: ADMIN_EMAIL,
     password: ADMIN_PASSWORD,

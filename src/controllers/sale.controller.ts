@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import * as saleService from '../services/sale.service';
-import { createSaleSchema, updateSaleStatusSchema } from '../schemas/sale.schema';
+import { CreateSaleInput, createSaleSchema, updateSaleStatusSchema } from '../schemas/sale.schema';
+import Sale, { SaleDocument } from '../models/sale.model';
 
 interface AuthRequest extends Request {
   user?: { id: string; role: string };
@@ -22,10 +23,49 @@ interface AuthRequest extends Request {
 // 4. Responder 201 con la venta creada.
 //    En el catch, responder 400 con el mensaje de error.
 // ============================================================
-export const createSale = async (_req: AuthRequest, res: Response): Promise<void> => {
-  // TODO: implementar según las instrucciones de arriba
-  res.status(501).json({ error: 'createSale no implementado aún' });
+export const createSale = async (_req: AuthRequest, res: Response) => {
+ try {
+  const id = _req.params.id ?? "";
+  const SaleExist = await saleService.getSaleById(id)
+if (!SaleExist){
+  return res.status(404).json()
+}
+const createSale = await createSaleSchema.safeParse(id, _req.body);
+const sale = await saleService.createSale(id, _req.body);
+            res.status(201).json(sale);
+        } catch (error) {
+            res.status(400).json({message:""});
+        }
 };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 export const getAllSales = async (_req: Request, res: Response): Promise<void> => {
   try {

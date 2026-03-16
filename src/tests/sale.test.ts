@@ -20,11 +20,22 @@ let vehicleCashId: string;
 let vehicleFinId: string;
 let saleCashId: string;
 let saleFinId: string;
+let createdUserId;
 
 const ts = Date.now();
 
 beforeAll(async () => {
   await connectDB();
+
+  const res1 = await request(app).post('/api/auth/register').send({
+      name: 'Admin',
+      lastName: 'Pruebas',
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD,
+      role: 'admin',
+     
+    });
+createdUserId = res1.body.user._id;
 
   // Login admin
   const login = await request(app)

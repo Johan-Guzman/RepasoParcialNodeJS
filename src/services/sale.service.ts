@@ -1,5 +1,5 @@
-import Sale from '../models/sale.model';
-import Vehicle from '../models/vehicle.model';
+import Sale, { SaleDocument } from '../models/sale.model';
+import Vehicle, { VehicleDocument } from '../models/vehicle.model';
 import Employee from '../models/employee.model';
 import User from '../models/user.model';
 import { CreateSaleInput, UpdateSaleStatusInput } from '../schemas/sale.schema';
@@ -37,9 +37,47 @@ import { CreateSaleInput, UpdateSaleStatusInput } from '../schemas/sale.schema';
 //
 // 8. Retornar la venta con populate de vehicle, buyer y seller.
 // ============================================================
-export const createSale = async (_sellerId: string, _data: CreateSaleInput): Promise<unknown> => {
-  // TODO: implementar según las instrucciones de arriba
-  throw new Error('createSale no implementado aún');
+export const createSale = async (_sellerId: string, _data: CreateSaleInput): Promise<SaleDocument> => {
+  const findCarsh = Vehicle.findById(_data.vehicleId);
+  let disponible = Vehicle.find({status: true});
+  const buyer = Vehicle.findById(_data.buyerId);
+  const seller = User.find({isActive:false})
+  const medioPagoCash = Sale.find({paymentMethod:"cash"})
+
+
+  if(!findCarsh){
+    throw new ReferenceError("Vehículo no encontrado");
+  }
+  if(!disponible){
+throw new ReferenceError("El vehículo no está disponible");
+  }
+  if(!buyer){
+    throw new ReferenceError("Comprador no encontrado o inactivo");
+  }
+  if(!seller){
+     throw new ReferenceError("Empleado no encontrado o inactivo");
+  }
+
+  try{
+  
+  if(!medioPagoCash){
+    
+    
+     Vehicle.findOneAndUpdate(
+        { _data },
+        { status: "sold", owner:_data.buyerId, soldBy:_sellerId},
+        { new: true }
+     )
+
+  }
+}
+catch(error){
+
+} 
+const comisiones =   _data.salePrice * 0  / 100
+
+return await Sale.create({_data, commissionAmount: comisiones, status: "completed"});
+
 };
 
 export const getAllSales = async () => {

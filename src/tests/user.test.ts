@@ -15,11 +15,22 @@ const testDoc = `USR${Date.now()}`;
 
 beforeAll(async () => {
   await connectDB();
+
+const res1 = await request(app).post('/api/auth/register').send({
+      name: 'Admin',
+      lastName: 'Pruebas',
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD,
+      role: 'admin',
+      documentId: testDoc,
+    });
+createdUserId = res1.body.user._id;
   const res = await request(app).post('/api/auth/login').send({
     email: ADMIN_EMAIL,
-    password: ADMIN_PASSWORD,
-  });
+    password: ADMIN_PASSWORD});
+ 
   adminToken = res.body.token;
+  
 });
 
 afterAll(async () => {
