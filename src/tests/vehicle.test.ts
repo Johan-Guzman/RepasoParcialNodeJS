@@ -8,7 +8,7 @@ const ADMIN_PASSWORD = 'admin123';
 
 let adminToken: string;
 let createdVehicleId: string;
-let createdUserId:string;
+
 
 const testPlate = `TST${Date.now().toString().slice(-5)}`;
 const testVin = `VIN${Date.now()}`.slice(0, 17);
