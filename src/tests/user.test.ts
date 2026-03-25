@@ -4,37 +4,53 @@ import app from '../app';
 import { connectDB, disconnectDB } from './helpers/db';
 import User from '../models/user.model';
 
-// Credenciales del admin creado previamente
+// Credenciales del admin
 const ADMIN_EMAIL = 'admin@aseguradora.com';
 const ADMIN_PASSWORD = 'admin123';
 
 let adminToken: string;
-let createdUserId: string;
+let adminId: string;
+let clientUserId: string;
+
+// Datos únicos
+const adminDoc = `ADM${Date.now()}`;
+const clientDoc = `USR${Date.now()}`;
 const testEmail = `test.user.${Date.now()}@aseguradora.com`;
-const testDoc = `USR${Date.now()}`;
 
 beforeAll(async () => {
   await connectDB();
 
-const res1 = await request(app).post('/api/auth/register').send({
-      name: 'Admin',
-      lastName: 'Pruebas',
-      email: ADMIN_EMAIL,
-      password: ADMIN_PASSWORD,
-      role: 'admin',
-      documentId: testDoc,
-    });
-createdUserId = res1.body.user._id;
+  // 🔹 Crear admin
+  const res1 = await request(app).post('/api/auth/register').send({
+    name: 'Admin',
+    lastName: 'Pruebas',
+    email: ADMIN_EMAIL,
+    password: ADMIN_PASSWORD,
+    role: 'admin',
+    documentId: adminDoc,
+  });
+
+  expect(res1.status).toBe(201);
+  expect(res1.body.user).toHaveProperty('_id');
+
+  adminId = res1.body.user._id;
+
+  // 🔹 Login admin
   const res = await request(app).post('/api/auth/login').send({
     email: ADMIN_EMAIL,
-    password: ADMIN_PASSWORD});
- 
+    password: ADMIN_PASSWORD,
+  });
+
+  expect(res.status).toBe(200);
+  expect(res.body).toHaveProperty('token');
+
   adminToken = res.body.token;
-  
 });
 
 afterAll(async () => {
-  if (createdUserId) await User.findByIdAndDelete(createdUserId);
+  if (adminId) await User.findByIdAndDelete(adminId);
+  if (clientUserId) await User.findByIdAndDelete(clientUserId);
+
   await disconnectDB();
 });
 
@@ -85,23 +101,26 @@ describe('POST /api/auth/register + GET /api/users/:id', () => {
       email: testEmail,
       password: 'pass1234',
       role: 'client',
-      documentId: testDoc,
+      documentId: clientDoc,
     });
-    createdUserId = reg.body.user._id;
+
+    expect(reg.status).toBe(201);
+
+    clientUserId = reg.body.user._id;
 
     const res = await request(app)
-      .get(`/api/users/${createdUserId}`)
+      .get(`/api/users/${clientUserId}`)
       .set('Authorization', `Bearer ${adminToken}`);
 
     expect(res.status).toBe(200);
-    expect(res.body._id).toBe(createdUserId);
+    expect(res.body._id).toBe(clientUserId);
   });
 });
 
 describe('PUT /api/users/:id', () => {
   it('debe actualizar el teléfono del usuario', async () => {
     const res = await request(app)
-      .put(`/api/users/${createdUserId}`)
+      .put(`/api/users/${clientUserId}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ phone: '3009998877' });
 
@@ -113,7 +132,7 @@ describe('PUT /api/users/:id', () => {
 describe('DELETE /api/users/:id', () => {
   it('debe desactivar el usuario (soft delete)', async () => {
     const res = await request(app)
-      .delete(`/api/users/${createdUserId}`)
+      .delete(`/api/users/${clientUserId}`)
       .set('Authorization', `Bearer ${adminToken}`);
 
     expect(res.status).toBe(200);

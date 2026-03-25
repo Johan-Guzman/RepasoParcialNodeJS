@@ -14,18 +14,23 @@ let createdEmployeeId: string;
 const empEmail = `test.emp.${Date.now()}@aseguradora.com`;
 const empDoc = `EMP${Date.now()}`;
 
+
 beforeAll(async () => {
   await connectDB();
 
-  const res1 = await request(app).post('/api/auth/register').send({
-        name: 'Admin',
-        lastName: 'Pruebas',
-        email: ADMIN_EMAIL,
-        password: ADMIN_PASSWORD,
-        role: 'admin',
-       
-      });
-      createdUserId = res1.body.id;
+ await request(app).post('/api/auth/register').send({
+    name: 'Admin',
+    lastName: 'Pruebas',
+    email: 'admin@aseguradora.com',
+    password: 'admin123',
+    role: 'admin',
+    documentId: `ADM${Date.now()}`,
+  });
+
+
+
+
+
   // Login admin
   const login = await request(app).post('/api/auth/login').send({
     email: ADMIN_EMAIL,

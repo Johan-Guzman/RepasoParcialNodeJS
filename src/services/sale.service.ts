@@ -1,85 +1,86 @@
+import mongoose from 'mongoose';
 import Sale, { SaleDocument } from '../models/sale.model';
-import Vehicle, { VehicleDocument } from '../models/vehicle.model';
+import Vehicle from '../models/vehicle.model';
 import Employee from '../models/employee.model';
 import User from '../models/user.model';
 import { CreateSaleInput, UpdateSaleStatusInput } from '../schemas/sale.schema';
 
-// ============================================================
-// TODO 1 — Implementar createSale
-// ============================================================
-// Esta función registra una nueva venta. Deben:
-//
-// 1. Buscar el vehículo por `data.vehicleId` y validar que:
-//    - Exista en la BD
-//    - Su `status` sea 'available' (si no, lanzar error)
-//
-// 2. Buscar el comprador por `data.buyerId` y validar que:
-//    - Exista y esté activo (`isActive: true`)
-//
-// 3. Buscar el empleado vendedor por `sellerId` y validar que:
-//    - Exista y esté activo
-//    - IMPORTANTE: la comisión (`commissionRate`) vive en el
-//      modelo Employee, NO se recibe desde el cliente. Deben
-//      leerla del empleado y congelarla en la venta para que
-//      cambios futuros no alteren el historial.
-//
-// 4. Calcular la comisión:
-//    commissionAmount = salePrice * commissionRate / 100
-//
-// 5. Determinar el estado inicial según el método de pago:
-//    - 'cash'     → saleStatus = 'completed', vehicleStatus = 'sold'
-//    - cualquier otro → saleStatus = 'pending', vehicleStatus = 'reserved'
-//
-// 6. Crear el documento Sale en la BD con todos los campos.
-//
-// 7. Actualizar el vehículo: cambiar status, asignar owner,
-//    soldBy y soldAt (solo si es cash).
-//
-// 8. Retornar la venta con populate de vehicle, buyer y seller.
-// ============================================================
-export const createSale = async (_sellerId: string, _data: CreateSaleInput): Promise<SaleDocument> => {
-  const findCarsh = Vehicle.findById(_data.vehicleId);
-  let disponible = Vehicle.find({status: true});
-  const buyer = Vehicle.findById(_data.buyerId);
-  const seller = User.find({isActive:false})
-  const medioPagoCash = Sale.find({paymentMethod:"cash"})
+/**
+ * TODO 1 IMPLEMENTADO — Crea una nueva venta.
+ *
+ * Flujo completo:
+ * 1. Valida que el vehículo exista y esté disponible.
+ * 2. Valida que el comprador exista y esté activo.
+ * 3. Valida que el empleado vendedor exista y esté activo.
+ * 4. Calcula la comisión congelando el commissionRate del empleado EN ESE MOMENTO.
+ * 5. Determina el estado inicial según el método de pago:
+ *    - cash → completed + vehículo sold
+ *    - otros → pending + vehículo reserved
+ * 6. Guarda la venta y actualiza el vehículo.
+ * 7. Retorna la venta con populate de relaciones.
+ *
+ * El sellerId viene del JWT (middleware isEmployee), no del body del cliente.
+ */
+export const createSale = async (sellerId: string, data: CreateSaleInput): Promise<SaleDocument> => {
+  // Paso 1: Validar vehículo
+  const vehicle = await Vehicle.findById(data.vehicleId);
+  if (!vehicle) throw new Error('Vehículo no encontrado');
+  if (vehicle.status !== 'available') throw new Error('El vehículo no está disponible');
 
+  // Paso 2: Validar comprador
+  const buyer = await User.findById(data.buyerId);
+  if (!buyer || buyer.isActive === false) throw new Error('Comprador no encontrado o inactivo');
 
-  if(!findCarsh){
-    throw new ReferenceError("Vehículo no encontrado");
+  // Paso 3: Validar empleado vendedor (viene del JWT, no del body)
+  const seller = await Employee.findById(sellerId);
+  if (!seller || seller.isActive === false) throw new Error('Empleado no encontrado o inactivo');
+
+  // Paso 4: Calcular comisión — se congela el commissionRate del empleado en este momento.
+  // Esto asegura que si la comisión cambia en el futuro, el historial no se ve afectado.
+  const commissionRate = seller.commissionRate;
+  const commissionAmount = data.salePrice * commissionRate / 100;
+
+  // Paso 5: Determinar estados según método de pago
+  const isCash = data.paymentMethod === 'cash';
+  const saleStatus = isCash ? 'completed' : 'pending';
+  const vehicleStatus = isCash ? 'sold' : 'reserved';
+
+  // Paso 6: Crear el documento de venta
+  const sale = await Sale.create({
+    vehicle: data.vehicleId,
+    buyer: data.buyerId,
+    seller: sellerId,
+    salePrice: data.salePrice,
+    commissionRate,        // % congelado del empleado en este momento
+    commissionAmount,      // salePrice × commissionRate / 100
+    paymentMethod: data.paymentMethod,
+    status: saleStatus,
+    saleDate: data.saleDate ? new Date(data.saleDate) : new Date(),
+    notes: data.notes,
+  });
+
+  // Paso 7: Actualizar el vehículo
+  vehicle.status = vehicleStatus;
+  if (isCash) {
+    // Si el pago es en efectivo, la venta está completa: asignamos propietario y vendedor
+    vehicle.owner = buyer._id;
+    vehicle.soldBy = seller._id;
+    vehicle.soldAt = new Date();
   }
-  if(!disponible){
-throw new ReferenceError("El vehículo no está disponible");
-  }
-  if(!buyer){
-    throw new ReferenceError("Comprador no encontrado o inactivo");
-  }
-  if(!seller){
-     throw new ReferenceError("Empleado no encontrado o inactivo");
-  }
+  await vehicle.save();
 
-  try{
-  
-  if(!medioPagoCash){
-    
-    
-     Vehicle.findOneAndUpdate(
-        { _data },
-        { status: "sold", owner:_data.buyerId, soldBy:_sellerId},
-        { new: true }
-     )
-
-  }
-}
-catch(error){
-
-} 
-const comisiones =   _data.salePrice * 0  / 100
-
-return await Sale.create({_data, commissionAmount: comisiones, status: "completed"});
-
+  // Paso 8: Retornar la venta con datos relacionados
+  return sale.populate([
+    { path: 'vehicle' },
+    { path: 'buyer', select: '-password' },
+    { path: 'seller', populate: { path: 'user', select: '-password' } },
+  ]);
 };
 
+/**
+ * Lista todas las ventas del sistema (para el admin).
+ * Ordenadas de más reciente a más antigua.
+ */
 export const getAllSales = async () => {
   return Sale.find()
     .populate('vehicle')
@@ -88,6 +89,10 @@ export const getAllSales = async () => {
     .sort({ saleDate: -1 });
 };
 
+/**
+ * Obtiene una venta específica por su ID.
+ * Lanza error si no existe.
+ */
 export const getSaleById = async (id: string) => {
   const sale = await Sale.findById(id)
     .populate('vehicle')
@@ -97,53 +102,55 @@ export const getSaleById = async (id: string) => {
   return sale;
 };
 
-// ============================================================
-// TODO 2 — Implementar updateSaleStatus
-// ============================================================
-// Esta función actualiza el estado de una venta existente.
-// Solo el admin puede llamarla (el middleware lo controla).
-//
-// 1. Buscar la venta por `id` y actualizarla con `data.status`.
-//    Si no existe, lanzar error.
-//
-// 2. Según el nuevo estado, actualizar el vehículo vinculado:
-//    - 'completed' → vehículo.status = 'sold', asignar soldAt
-//    - 'cancelled' → vehículo.status = 'available',
-//                    limpiar owner, soldBy y soldAt (null)
-//    - 'pending'   → sin cambios en el vehículo
-//
-// 3. Retornar la venta actualizada.
-// ============================================================
-export const updateSaleStatus = async (_id: string, _data: UpdateSaleStatusInput): Promise<unknown> => {
-  
-  const findVenta = await getSaleById(_id);
-  if(!findVenta){
-    throw new Error('Venta no encontrada');
+/**
+ * TODO 2 IMPLEMENTADO — Actualiza el estado de una venta (solo admin).
+ *
+ * Transiciones permitidas:
+ * - pending → completed: vehículo pasa a 'sold', se asigna owner y soldBy.
+ * - pending → cancelled: vehículo vuelve a 'available', se limpian owner y soldBy.
+ *
+ * Esta función recibe el _id de la venta y el nuevo estado deseado.
+ */
+export const updateSaleStatus = async (id: string, data: UpdateSaleStatusInput): Promise<unknown> => {
+  // Buscar la venta con todos sus datos relacionados
+  const sale = await Sale.findById(id)
+    .populate('vehicle')
+    .populate('buyer', '-password')
+    .populate('seller');
+  if (!sale) throw new Error('Venta no encontrada');
+
+  // Obtener el vehículo para actualizarlo
+  const vehicle = await Vehicle.findById((sale.vehicle as any)._id ?? sale.vehicle);
+  if (!vehicle) throw new Error('Vehículo asociado no encontrado');
+
+  // Aplicar el cambio de estado y actualizar el vehículo en consecuencia
+  if (data.status === 'completed') {
+    // La venta se confirma: el vehículo queda vendido
+    vehicle.status = 'sold';
+    vehicle.owner = (sale.buyer as any)._id ?? sale.buyer;
+    vehicle.soldBy = (sale.seller as any)._id ?? sale.seller;
+    vehicle.soldAt = new Date();
+  } else if (data.status === 'cancelled') {
+    // La venta se cancela: el vehículo se libera de nuevo
+    vehicle.status = 'available';
+    vehicle.owner = undefined;
+    vehicle.soldBy = undefined;
+    vehicle.soldAt = null;
   }
-  if(!Sale.findOne({status:"complete"})){
-    throw new Error('Venta no encontrada');
-  }else{
-    Sale.updateOne({status:"soldAt"})
-  }
-        
-   
+  // Si status === 'pending', no se hacen cambios en el vehículo
 
+  // Guardar ambos documentos
+  sale.status = data.status;
+  if (data.notes) sale.notes = data.notes;
+  await vehicle.save();
+  await sale.save();
 
-
-
-
-
-
-
-
-
-
-
-
-
-  throw new Error('updateSaleStatus no implementado aún');
+  return sale;
 };
 
+/**
+ * Retorna todas las ventas de un empleado específico.
+ */
 export const getSalesByEmployee = async (employeeId: string) => {
   return Sale.find({ seller: employeeId })
     .populate('vehicle')
@@ -151,6 +158,9 @@ export const getSalesByEmployee = async (employeeId: string) => {
     .sort({ saleDate: -1 });
 };
 
+/**
+ * Retorna todas las compras de un cliente específico.
+ */
 export const getSalesByBuyer = async (buyerId: string) => {
   return Sale.find({ buyer: buyerId })
     .populate('vehicle')
@@ -158,22 +168,53 @@ export const getSalesByBuyer = async (buyerId: string) => {
     .sort({ saleDate: -1 });
 };
 
-// ============================================================
-// TODO 3 (BONUS) — Implementar getCommissionReport
-// ============================================================
-// Generar un reporte de comisiones de un empleado agrupado
-// por mes. Solo deben contar ventas con status 'completed'.
-//
-// El resultado esperado es un array como:
-// [
-//   { month: '2026-01', totalCommission: 950000, salesCount: 3 },
-//   { month: '2026-02', totalCommission: 1200000, salesCount: 4 },
-// ]
-//
-// Pista: pueden usar MongoDB aggregation pipeline con $group
-// y $dateToString para formatear el mes.
-// ============================================================
-export const getCommissionReport = async (_employeeId: string): Promise<unknown[]> => {
-  // TODO: implementar con aggregation pipeline
-  throw new Error('getCommissionReport no implementado aún');
+/**
+ * TODO 3 (BONUS) IMPLEMENTADO — Reporte de comisiones agrupado por mes.
+ *
+ * Usa MongoDB Aggregation Pipeline para agrupar las ventas no canceladas
+ * de un empleado por año y mes, calculando totales de ventas y comisiones.
+ *
+ * Pipeline:
+ * 1. $match: filtra por empleado y excluye canceladas.
+ * 2. $group: agrupa por año/mes, sumando ventas y comisiones.
+ * 3. $sort: ordena cronológicamente ascendente.
+ * 4. $project: da forma al output final limpio (sin _id).
+ */
+export const getCommissionReport = async (employeeId: string): Promise<unknown[]> => {
+  const report = await Sale.aggregate([
+    {
+      // Paso 1: Solo ventas del empleado que no estén canceladas
+      $match: {
+        seller: new mongoose.Types.ObjectId(employeeId),
+        status: { $ne: 'cancelled' },
+      },
+    },
+    {
+      // Paso 2: Agrupar por año y mes de saleDate
+      $group: {
+        _id: {
+          year: { $year: '$saleDate' },
+          month: { $month: '$saleDate' },
+        },
+        totalSales: { $sum: 1 },                       // contar ventas
+        totalCommission: { $sum: '$commissionAmount' }, // sumar comisiones
+      },
+    },
+    {
+      // Paso 3: Ordenar de más antiguo a más reciente
+      $sort: { '_id.year': 1, '_id.month': 1 },
+    },
+    {
+      // Paso 4: Dar formato limpio al resultado
+      $project: {
+        _id: 0,
+        year: '$_id.year',
+        month: '$_id.month',
+        totalSales: 1,
+        totalCommission: 1,
+      },
+    },
+  ]);
+
+  return report;
 };

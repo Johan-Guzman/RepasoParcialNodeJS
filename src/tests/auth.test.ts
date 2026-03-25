@@ -6,9 +6,26 @@ import User from '../models/user.model';
 
 const testEmail = `test.auth.${Date.now()}@aseguradora.com`;
 const testDoc = `TEST${Date.now()}`;
+let adminToken: string;
+
 
 beforeAll(async () => {
   await connectDB();
+  await request(app).post('/api/auth/register').send({
+    name: 'Admin',
+    lastName: 'Pruebas',
+    email: 'admin@aseguradora.com',
+    password: 'admin123',
+    role: 'admin',
+    documentId: `ADM${Date.now()}`,
+  });
+
+  const res = await request(app).post('/api/auth/login').send({
+    email: 'admin@aseguradora.com',
+    password: 'admin123',
+  });
+
+  adminToken = res.body.token;
 });
 
 afterAll(async () => {
